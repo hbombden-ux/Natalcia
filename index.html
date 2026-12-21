@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style>
+<title>For Natalia</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A romantic, soft-toned interactive page where a name is spelled out in large letters. Tapping each letter opens a short love note, and a final message appears once every letter has been opened. Made as a surprise gift to open on a phone, like a digital greeting card.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=DM+Sans:wght@400;500&display=swap">
+<style>
+  /* Layout: one centered column. The name is the interface: big tappable letters on top, the opened note below. */
+  :root {
+    --bg: #fbeef0;
+    --surface: #fff7f8;
+    --fg: #3a1f2e;
+    --muted: #84596b;
+    --accent: #b8456d;
+    --accent-soft: #f4d0db;
+    --line: #ebcdd5;
+    --font-display: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+    --font-body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1d1018;
+      --surface: #29161f;
+      --fg: #f7e5ec;
+      --muted: #c19dad;
+      --accent: #ee8fae;
+      --accent-soft: #4b2738;
+      --line: #43283a;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1d1018;
+    --surface: #29161f;
+    --fg: #f7e5ec;
+    --muted: #c19dad;
+    --accent: #ee8fae;
+    --accent-soft: #4b2738;
+    --line: #43283a;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background:
+      radial-gradient(60rem 30rem at 50% -8rem, var(--accent-soft), transparent 70%),
+      var(--bg);
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    font-size: 1rem;
+    line-height: 1.6;
+    min-height: 100vh;
+    padding-block: 2.5rem 3rem;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  main {
+    max-width: 34rem;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2rem;
+  }
+  .eyebrow {
+    margin: 0;
+    font-size: 0.8125rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .dedication {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 500;
+    font-size: clamp(1.75rem, 7.5vw, 2.5rem);
+    line-height: 1.2;
+    color: var(--accent);
+    text-align: center;
+    text-wrap: balance;
+    margin: 0 0 -0.75rem;
+  }
+
+  .name {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .name button {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: clamp(2.25rem, 10.5vw, 4.5rem);
+    line-height: 1;
+    width: 1.1em;
+    padding: 0.1em 0 0.14em;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 0.3em;
+    cursor: pointer;
+    transition: color 0.25s, background-color 0.25s, border-color 0.25s, transform 0.25s;
+  }
+  .name button:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-2px); }
+  .name button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .name button.seen { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+  .name button[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); transform: translateY(-2px); }
+
+  .progress { margin: -0.75rem 0 0; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .card {
+    width: 100%;
+    min-height: 13rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 1.25rem;
+    padding: 1.75rem 1.5rem 2rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    text-align: center;
+  }
+  .card .big {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 4.5rem;
+    line-height: 1;
+    color: var(--accent);
+    margin: 0;
+  }
+  .card .note {
+    font-family: var(--font-display);
+    font-size: clamp(1.4rem, 5.5vw, 1.75rem);
+    line-height: 1.35;
+    margin: 0;
+    max-width: 24rem;
+    text-wrap: balance;
+  }
+  .card .note em { color: var(--accent); font-style: italic; }
+  .card.empty .note { color: var(--muted); font-size: 1.25rem; }
+  .card.pop > * { animation: rise 0.45s ease both; }
+  .card.pop > *:nth-child(2) { animation-delay: 0.08s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  .finale {
+    width: 100%;
+    text-align: center;
+    border-top: 1px solid var(--line);
+    padding-top: 2rem;
+  }
+  .finale h2 {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 500;
+    font-size: clamp(2rem, 9vw, 2.75rem);
+    line-height: 1.15;
+    color: var(--accent);
+    margin: 0 0 0.5rem;
+    text-wrap: balance;
+  }
+  .finale p { margin: 0 auto; max-width: 26rem; color: var(--muted); text-wrap: balance; }
+  .finale.pop { animation: rise 0.7s ease both; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+
+</head>
+<body>
+<main>
+  <h1 class="dedication">Kocham Cię, Moje Kochanie 💓</h1>
+  <p class="eyebrow">Something for you, one letter at a time</p>
+
+  <ul class="name" id="name" aria-label="Tap each letter"></ul>
+  <p class="progress" id="progress" aria-live="polite"></p>
+
+  <section class="card empty" id="card" aria-live="polite">
+    <p class="note">Tap a letter to open it.</p>
+  </section>
+
+  <section class="finale" id="finale" hidden>
+    <h2 id="finale-title"></h2>
+    <p id="finale-text"></p>
+  </section>
+</main>
+
+<script>
+  // Edit the name, the seven notes and the closing words here. Each note should start with its letter.
+  var NAME = "Natalia";
+  var NOTES = [
+    "<em>N</em>ever have I smiled at my phone this much. Your videos are the best part of my day.",
+    "<em>A</em>nd that voice. Bossy, beautiful, and I could listen to it all day.",
+    "<em>T</em>hose eyes, that hair. Majestic, and you know it.",
+    "<em>A</em>nd yes, you can keep being bossy with me. I'll take orders from you any day, and you know I'll look good doing it.",
+    "<em>L</em>ooking forward to spring with you, since you can't stand the cold. Until then I'll keep you warm and bring the pierogi.",
+    "<em>I</em> started working out for you. Two push-ups became two and a half, so that's progress.",
+    "<em>A</em>nd I'm not going anywhere."
+  ];
+  var FINALE_TITLE = "Merry Christmas, Natalcia";
+  var FINALE_TEXT = "I love you, mine. Thank you for being you.";
+
+  var letters = NAME.split("");
+  var seen = {};
+  var current = -1;
+
+  var nameEl = document.getElementById("name");
+  var cardEl = document.getElementById("card");
+  var progressEl = document.getElementById("progress");
+  var finaleEl = document.getElementById("finale");
+
+  letters.forEach(function (ch, i) {
+    var li = document.createElement("li");
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = ch.toUpperCase();
+    b.setAttribute("aria-label", "Letter " + (i + 1) + " of " + letters.length + ": " + ch.toUpperCase());
+    b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", function () { openLetter(i); });
+    li.appendChild(b);
+    nameEl.appendChild(li);
+  });
+
+  function count() { return Object.keys(seen).length; }
+
+  function updateProgress() {
+    progressEl.textContent = count() + " of " + letters.length + " opened";
+  }
+
+  function openLetter(i) {
+    current = i;
+    seen[i] = true;
+    var buttons = nameEl.querySelectorAll("button");
+    buttons.forEach(function (b, j) {
+      b.setAttribute("aria-pressed", j === i ? "true" : "false");
+      b.classList.toggle("seen", !!seen[j] && j !== i);
+    });
+
+    cardEl.className = "card";
+    cardEl.innerHTML = "";
+    var big = document.createElement("p");
+    big.className = "big";
+    big.textContent = letters[i].toUpperCase();
+    var note = document.createElement("p");
+    note.className = "note";
+    note.innerHTML = NOTES[i];
+    cardEl.appendChild(big);
+    cardEl.appendChild(note);
+    void cardEl.offsetWidth;
+    cardEl.classList.add("pop");
+
+    updateProgress();
+
+    if (count() === letters.length && finaleEl.hidden) {
+      document.getElementById("finale-title").textContent = FINALE_TITLE;
+      document.getElementById("finale-text").textContent = FINALE_TEXT;
+      finaleEl.hidden = false;
+      finaleEl.classList.add("pop");
+    }
+  }
+
+  updateProgress();
+</script>
+</body>
+</html>
