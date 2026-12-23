@@ -58,7 +58,7 @@
     text-wrap: balance;
   }
   .stage { width: 100%; min-width: 0; }
-  canvas { display: block; width: 100%; touch-action: manipulation; cursor: pointer; }
+  canvas { display: block; width: 100%; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
   .caption {
     width: 100%;
@@ -139,8 +139,8 @@
   </div>
 
   <div class="caption" id="caption" aria-live="polite">
-    <span class="lang" id="lang">Tap any word</span>
-    <span class="phrase" id="phrase" dir="auto">to see which language it is</span>
+    <span class="lang" id="lang">Tap a word for its language</span>
+    <span class="phrase" id="phrase" dir="auto">or drag across the name</span>
   </div>
   <p class="count" id="count"></p>
 
@@ -375,7 +375,8 @@
           sy: H / 2 + (Math.random() - 0.5) * H * 1.7,
           r0: rnd(-1.3, 1.3),
           delay: tpos * 1.7 + rnd(0, 0.9),
-          dur: rnd(1.4, 2.2)
+          dur: rnd(1.4, 2.2),
+          ox: 0, oy: 0, vx: 0, vy: 0
         });
       });
       y += pitch;
@@ -396,7 +397,7 @@
       var p = t === null ? 1 : clamp((t - w.delay) / w.dur, 0, 1);
       if (p <= 0) continue;
       var e = 1 - Math.pow(1 - p, 3);
-      var x = w.sx + (w.x - w.sx) * e, y = w.sy + (w.y - w.sy) * e, r = w.r0 * (1 - e);
+      var x = w.sx + (w.x - w.sx) * e + w.ox, y = w.sy + (w.y - w.sy) * e + w.oy, r = w.r0 * (1 - e);
       var cs = Math.cos(r), sn = Math.sin(r);
       c.setTransform(dpr * cs, dpr * sn, -dpr * sn, dpr * cs, dpr * x, dpr * y);
       var a = Math.min(1, p * 3);
@@ -437,7 +438,7 @@
 
     if (hi >= 0 && hi < words.length) {
       var w = words[hi];
-      ctx.setTransform(dpr, 0, 0, dpr, dpr * w.x, dpr * w.y);
+      ctx.setTransform(dpr, 0, 0, dpr, dpr * (w.x + w.ox), dpr * (w.y + w.oy));
       ctx.fillStyle = "rgba(255,255,255,0.16)";
       ctx.fillRect(-w.w / 2 - 3, -w.h / 2 - 2, w.w + 6, w.h + 4);
       ctx.font = w.font;
@@ -448,8 +449,8 @@
   }
 
   function resetCaption() {
-    langEl.textContent = "Tap any word";
-    phraseEl.textContent = "to see which language it is";
+    langEl.textContent = "Tap a word for its language";
+    phraseEl.textContent = "or drag across the name";
   }
 
   function finish() {
@@ -461,6 +462,7 @@
 
   function play() {
     cancelAnimationFrame(raf);
+    stopPhysics();
     highlighted = -1;
     resetCaption();
     closingEl.classList.remove("show");
@@ -477,10 +479,56 @@
     raf = requestAnimationFrame(step);
   }
 
-  canvas.addEventListener("pointerdown", function (ev) {
-    if (animating) return;
+  // Touch and drag: words are pushed away from the finger and spring back to their place.
+  var pointer = { x: -999, y: -999, down: false, active: false, sx: 0, sy: 0, st: 0, moved: 0 };
+  var physRaf = 0;
+
+  function canvasPoint(ev) {
     var rect = canvas.getBoundingClientRect();
-    var px = (ev.clientX - rect.left) * (W / rect.width), py = (ev.clientY - rect.top) * (H / rect.height);
+    return { x: (ev.clientX - rect.left) * (W / rect.width), y: (ev.clientY - rect.top) * (H / rect.height) };
+  }
+
+  function stopPhysics() {
+    cancelAnimationFrame(physRaf);
+    physRaf = 0;
+    words.forEach(function (w) { w.ox = 0; w.oy = 0; w.vx = 0; w.vy = 0; });
+    pointer.active = false;
+    pointer.down = false;
+  }
+
+  function physics() {
+    var R = clamp(W * 0.13, 40, 90) * (pointer.down ? 1.5 : 1);
+    var push = pointer.down ? 5 : 2.6;
+    var moving = false;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (pointer.active) {
+        var dx = w.x + w.ox - pointer.x, dy = w.y + w.oy - pointer.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d < R) {
+          if (d < 0.5) { dx = 1; dy = 0; d = 1; }
+          var f = (1 - d / R) * push;
+          w.vx += dx / d * f;
+          w.vy += dy / d * f;
+        }
+      }
+      w.vx -= w.ox * 0.05;
+      w.vy -= w.oy * 0.05;
+      w.vx *= 0.84;
+      w.vy *= 0.84;
+      w.ox += w.vx;
+      w.oy += w.vy;
+      if (Math.abs(w.ox) > 0.1 || Math.abs(w.oy) > 0.1 || Math.abs(w.vx) > 0.1 || Math.abs(w.vy) > 0.1) moving = true;
+    }
+    render(null, highlighted);
+    physRaf = (moving || pointer.active) ? requestAnimationFrame(physics) : 0;
+  }
+
+  function startPhysics() {
+    if (!physRaf && !reduceMotion) physRaf = requestAnimationFrame(physics);
+  }
+
+  function pickWord(px, py) {
     var best = -1, bestD = Infinity;
     for (var i = 0; i < words.length; i++) {
       var w = words[i];
@@ -497,6 +545,43 @@
       resetCaption();
     }
     render(null, highlighted);
+  }
+
+  canvas.addEventListener("pointerdown", function (ev) {
+    if (animating) return;
+    var pt = canvasPoint(ev);
+    pointer.x = pt.x; pointer.y = pt.y;
+    pointer.sx = pt.x; pointer.sy = pt.y;
+    pointer.st = Date.now();
+    pointer.moved = 0;
+    pointer.down = true;
+    pointer.active = true;
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+    startPhysics();
+  });
+
+  canvas.addEventListener("pointermove", function (ev) {
+    if (animating) return;
+    var pt = canvasPoint(ev);
+    if (pointer.down) pointer.moved = Math.max(pointer.moved, Math.hypot(pt.x - pointer.sx, pt.y - pointer.sy));
+    if (pointer.down || ev.pointerType === "mouse") {
+      pointer.x = pt.x; pointer.y = pt.y;
+      pointer.active = true;
+      startPhysics();
+    }
+  });
+
+  function release(ev, cancelled) {
+    var wasDown = pointer.down;
+    pointer.down = false;
+    if (ev.pointerType !== "mouse") pointer.active = false;
+    if (wasDown && !cancelled && pointer.moved < 8 && Date.now() - pointer.st < 500) pickWord(pointer.sx, pointer.sy);
+    startPhysics();
+  }
+  canvas.addEventListener("pointerup", function (ev) { release(ev, false); });
+  canvas.addEventListener("pointercancel", function (ev) { release(ev, true); });
+  canvas.addEventListener("pointerleave", function (ev) {
+    if (ev.pointerType === "mouse") { pointer.active = false; pointer.down = false; startPhysics(); }
   });
 
   replayBtn.addEventListener("click", play);
@@ -506,6 +591,7 @@
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(function () {
       if (Math.floor(stage.clientWidth) === W || animating) return;
+      stopPhysics();
       highlighted = -1;
       resetCaption();
       layout();
