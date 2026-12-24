@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A rose for Natalcia</title>
+<meta name="claude:search" content="An animated 3D rose that blooms under a first star and says I love you in English and Polish. Drag to turn the rose, tap for falling petals, then open a short letter in Polish. A soft, glowing love letter.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{height:100vh;height:100dvh;overflow:hidden;background:#05020a;color:#ffd6e7;font-family:Georgia,serif}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#words{position:fixed;left:6%;right:6%;top:7%;text-align:center;pointer-events:none;text-shadow:0 0 18px #ff4d94,0 2px 8px #000}
+#big{font-size:clamp(30px,6.5vh,58px);font-style:italic;line-height:1.2}
+#small{margin-top:10px;font-size:clamp(15px,2.3vh,21px);line-height:1.5}
+#bar{position:fixed;left:14px;right:14px;bottom:14px;display:flex;gap:8px;align-items:center;justify-content:center;opacity:.55}
+#seek{flex:1;max-width:360px;accent-color:#ff4d94}
+button{background:#2a1038cc;border:1px solid #ff7eb655;color:#ffd6e7;border-radius:20px;padding:8px 14px;font:13px system-ui;cursor:pointer}
+#open{position:fixed;left:50%;bottom:66px;transform:translateX(-50%);opacity:0;visibility:hidden;transition:opacity 1s,visibility 1s;font:italic 18px Georgia,serif;padding:12px 24px;box-shadow:0 0 22px #ff4d9488;white-space:nowrap}
+#open.on{opacity:1;visibility:visible}
+#letter{position:fixed;inset:0;display:none;background:#05020ad9;padding:20px;overflow:auto;z-index:2}
+#letter.on{display:flex}
+#paper{margin:auto;max-width:440px;background:#fff3ee;color:#4a1028;border-radius:18px;padding:30px 26px;box-shadow:0 0 45px #ff4d9466;font-size:18px;line-height:1.7}
+#paper p{margin-bottom:14px}
+#close{display:block;margin:18px auto 0;background:#4a1028}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="words"><div id="big"></div><div id="small"></div></div>
+<div id="bar"><button id="play">Pause</button><input id="seek" type="range" min="0" max="32" step="0.01" value="0" aria-label="Timeline"><button id="replay">Replay</button></div>
+<button id="open">Otwórz list 💌</button>
+<div id="letter" role="dialog" aria-label="List"><div id="paper" lang="pl">
+<p><i>Natalciu,</i></p>
+<p>dziękuję, że pojawiłaś się w moim życiu. Odkąd jesteś, nawet zwykłe dni są piękniejsze.</p>
+<p>Uwielbiam Twój głos, Twoje poczucie humoru i to, że uśmiecham się za każdym razem, gdy oglądam Twoje filmiki. Przy Tobie chcę być coraz lepszy.</p>
+<p>Nie mogę się doczekać wszystkiego, co przed nami, a zwłaszcza naszej pierwszej wspólnej wiosny.</p>
+<p><i>Kocham Cię, moja Natalciu.<br>Wesołych Świąt ❤️</i></p>
+<button id="close">Zamknij</button>
+</div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import {EffectComposer} from "three/addons/postprocessing/EffectComposer.js";
+import {RenderPass} from "three/addons/postprocessing/RenderPass.js";
+import {UnrealBloomPass} from "three/addons/postprocessing/UnrealBloomPass.js";
+import {OutputPass} from "three/addons/postprocessing/OutputPass.js";
+
+const $=id=>document.getElementById(id);
+const clamp=x=>Math.min(1,Math.max(0,x));
+const ease=(a,b,x)=>{const k=clamp((x-a)/(b-a));return k*k*(3-2*k)};
+const mix=THREE.MathUtils.lerp;
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+const renderer=new THREE.WebGLRenderer({canvas:$("c"),antialias:true});
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+const scene=new THREE.Scene();scene.background=new THREE.Color("#0a0312");
+const camera=new THREE.PerspectiveCamera(36,1,.1,100);
+scene.add(new THREE.HemisphereLight("#ffd9ea","#1a0624",1.1));
+const key=new THREE.DirectionalLight("#fff0e6",2.1);key.position.set(3,6,4);scene.add(key);
+const rim=new THREE.DirectionalLight("#ff3d8f",2.4);rim.position.set(-5,2,-4);scene.add(rim);
+
+const rose=new THREE.Group();scene.add(rose);
+const petalMat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.62,emissive:"#3a0012",emissiveIntensity:.55});
+const NU=18,NV=16,COUNT=34,petals=[];
+const deep=new THREE.Color("#4a0016"),red=new THREE.Color("#c20a3c"),blush=new THREE.Color("#ff6f98");
+for(let i=0;i<COUNT;i++){
+  const t=i/(COUNT-1),pos=[],col=[],idx=[],c=new THREE.Color();
+  for(let a=0;a<=NU;a++)for(let b=0;b<=NV;b++){
+    const u=a/NU,v=b/NV*2-1;
+    c.copy(deep).lerp(red,ease(0,.65,u)).lerp(blush,ease(.82,1,u+.08*Math.abs(v))*(.35+.55*t));
+    pos.push(0,0,0);col.push(c.r,c.g,c.b);
+    if(a<NU&&b<NV){const p=a*(NV+1)+b,q=p+NV+1;idx.push(p,q,p+1,q,q+1,p+1)}
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+  g.setIndex(idx);
+  const m=new THREE.Mesh(g,petalMat);m.frustumCulled=false;rose.add(m);
+  petals.push({g,t,az:i*2.39996,j:rnd()-.5});
+}
+function shape(bloom){
+  for(const p of petals){
+    const {t,j}=p,b=clamp(bloom*1.45-(1-t)*.45),P=p.g.attributes.position;
+    const len=.72+.85*t,half=.34+.66*t;
+    const a0=mix(.45+.25*t,.55+1.05*t,b);
+    const a1=mix(-.42-.1*(1-t),-.3+1.35*t*t+.12*j,b);
+    let r=.03+.09*t,y=-.12*t;
+    for(let a=0;a<=NU;a++){
+      const u=a/NU;
+      const ang=mix(a0,a1,ease(0,.65,u))+b*t*t*1.15*ease(.68,1,u);
+      if(a){r+=Math.sin(ang)*len/NU;y+=Math.cos(ang)*len/NU}
+      const w=half*Math.pow(Math.sin(u*Math.PI/2),.55)*Math.sqrt(1-.8*Math.pow(clamp((u-.68)/.32),2))+.03;
+      for(let n=0;n<=NV;n++){
+        const v=n/NV*2-1,rad=Math.max(.06,r)*(1+v*.07)+b*t*.09*Math.pow(v,4)*u;
+        const th=p.az+v*Math.min(1.75,w/Math.max(r,.16));
+        const yy=y-.17*v*v*Math.pow(u,3)*len+.022*Math.sin(v*7+j*20)*u*u*t;
+        P.setXYZ(a*(NV+1)+n,Math.cos(th)*rad,yy,Math.sin(th)*rad);
+      }
+    }
+    P.needsUpdate=true;p.g.computeVertexNormals();
+  }
+}
+
+const green=new THREE.MeshStandardMaterial({color:"#1f5a35",roughness:.7,side:THREE.DoubleSide});
+const curve=new THREE.CatmullRomCurve3([[0,-.1,0],[.08,-1.3,0],[-.1,-2.8,.05],[.05,-5,0]].map(a=>new THREE.Vector3(...a)));
+rose.add(new THREE.Mesh(new THREE.TubeGeometry(curve,60,.075,8),green));
+function leafGeo(len,wid,droop){
+  const g=new THREE.PlaneGeometry(1,1,6,16),P=g.attributes.position;
+  for(let i=0;i<P.count;i++){
+    const u=P.getY(i)+.5,v=P.getX(i)*2,w=wid*Math.pow(Math.sin(Math.PI*u),.8)*(1-.35*u);
+    P.setXYZ(i,v*w,Math.abs(v)*w*.35-droop*u*u,u*len);
+  }
+  g.computeVertexNormals();return g;
+}
+for(let i=0;i<5;i++){
+  const s=new THREE.Mesh(leafGeo(1.15,.13,.65),green);s.position.y=-.14;s.rotation.y=i*Math.PI*.4+.3;rose.add(s);
+}
+for(const [y,a] of [[-1.7,.7],[-2.4,3.6]]){
+  const l=new THREE.Mesh(leafGeo(1.5,.45,.5),green);l.position.set(0,y,0);l.rotation.set(-.35,a,0,"YXZ");rose.add(l);
+}
+
+const dot=(()=>{const k=document.createElement("canvas");k.width=k.height=64;const x=k.getContext("2d"),g=x.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,"#fff");g.addColorStop(.25,"#ffffffcc");g.addColorStop(1,"#fff0");x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(k)})();
+function points(n,size,color,place){
+  const a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set(place(i,n),i*3);
+  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(a,3));
+  const p=new THREE.Points(g,new THREE.PointsMaterial({map:dot,color,size,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  p.frustumCulled=false;scene.add(p);return p;
+}
+const stars=points(350,.13,"#b9a8ff",()=>[(rnd()-.5)*40,(rnd()-.5)*40,-10-rnd()*10]);
+const first=points(1,1.5,"#fff4d6",()=>[0,0,0]);
+const dust=points(160,.07,"#ff9ac4",()=>[(rnd()-.5)*8,(rnd()-.5)*9,(rnd()-.5)*5]);
+const heart=points(420,.11,"#ff5fa2",(i,n)=>{const s=i/n*Math.PI*2,k=.135+(rnd()-.5)*.012;
+  return [16*Math.sin(s)**3*k,(13*Math.cos(s)-5*Math.cos(2*s)-2*Math.cos(3*s)-Math.cos(4*s))*k,(rnd()-.5)*.25]});
+
+const loose=leafGeo(.3,.13,.08),looseMat=new THREE.MeshStandardMaterial({color:"#e0245e",emissive:"#50061f",side:THREE.DoubleSide});
+const falling=Array.from({length:70},(_,i)=>{const m=new THREE.Mesh(loose,looseMat);scene.add(m);
+  return {m,x:(rnd()-.5)*7,z:(rnd()-.5)*5,o:rnd()*11,s:.35+rnd()*.4,i}});
+
+const composer=new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene,camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(256,256),.55,.6,.55));
+composer.addPass(new OutputPass());
+let dist=10;
+function resize(){
+  const w=innerWidth,h=innerHeight,pr=Math.min(devicePixelRatio,2);
+  renderer.setPixelRatio(pr);renderer.setSize(w,h,false);composer.setPixelRatio(pr);composer.setSize(w,h);
+  camera.aspect=w/h;camera.updateProjectionMatrix();
+  dist=Math.max(9.5,2.35/(Math.tan(THREE.MathUtils.degToRad(18))*camera.aspect));
+}
+addEventListener("resize",resize);resize();
+
+const lines=[
+  [1,6,"Look,","the first star is out."],
+  [6.5,12,"Natalcia,","I made you something that won\u2019t wilt."],
+  [12.5,18,"It opens slowly,","like spring. Your favourite."],
+  [18.5,24,"I love you","my Natalcia"],
+  [24.5,99,"Kocham Ci\u0119,<br>Natalciu","You\u2019re mine. Weso\u0142ych \u015awi\u0105t \u2661"]
+];
+let T=0,playing=true,last=performance.now(),spin=0,shown=-1,shaped=-1,burst=0,now=0,drag=null;
+function frame(ms){
+  const dt=Math.min(.05,(ms-last)/1000);last=ms;now+=dt;burst=Math.max(0,burst-dt/6);
+  if(playing&&!drag){T=Math.min(32,T+dt);$("seek").value=T}
+  const bloom=ease(5,23,T);
+  if(Math.abs(bloom-shaped)>.0005){shaped=bloom;shape(bloom)}
+  rose.scale.setScalar(.35+.65*ease(2,9,T));rose.visible=T>2;
+  rose.rotation.y=spin+now*.12;
+  const el=mix(.3,.78,bloom),d=dist*mix(.72,1,ease(2,20,T));
+  camera.position.set(0,Math.sin(el)*d,Math.cos(el)*d);camera.lookAt(0,-.15,0);
+  camera.updateMatrixWorld();
+  const starAt=new THREE.Vector3(.74,mix(.05,.92,ease(3,8,T)),.5).unproject(camera).sub(camera.position).normalize();
+  first.position.copy(camera.position).addScaledVector(starAt,9);
+  first.material.size=(.8+.15*Math.sin(now*2.3))*ease(0,1.5,T);
+  stars.material.opacity=.45+.4*ease(0,4,T);
+  dust.rotation.y=now*.05;dust.position.y=Math.sin(now*.3)*.2;
+  heart.quaternion.copy(camera.quaternion);heart.position.set(0,-.05,0);
+  heart.material.opacity=ease(19,23,T);heart.scale.setScalar(1+.035*Math.pow(Math.sin(now*2.6),8));
+  heart.geometry.setDrawRange(0,Math.floor(420*ease(19,24,T)));
+  const amount=Math.max(ease(21,26,T),burst>0?1:0);
+  for(const f of falling){
+    const y=4.5-((now*f.s+f.o)%9);
+    f.m.visible=f.i<(burst>0?70:26)*amount;
+    f.m.position.set(f.x+Math.sin(now*f.s+f.o)*.4,y,f.z);
+    f.m.rotation.set(now*f.s+f.o,now*.5*f.s,f.o);
+  }
+  const k=lines.findIndex(l=>T>=l[0]&&T<l[1]);
+  if(k!==shown){shown=k;if(k>=0){$("big").innerHTML=lines[k][2];$("small").textContent=lines[k][3]}}
+  $("words").style.opacity=k<0?0:Math.min(ease(lines[k][0],lines[k][0]+1,T),1-ease(lines[k][1]-.8,lines[k][1],T));
+  $("open").classList.toggle("on",T>=28);
+  composer.render();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+const c=$("c");
+c.addEventListener("pointerdown",e=>{drag={x:e.clientX,sx:e.clientX};c.setPointerCapture(e.pointerId)});
+c.addEventListener("pointermove",e=>{if(drag){spin+=(e.clientX-drag.x)*.01;drag.x=e.clientX}});
+c.addEventListener("pointerup",e=>{if(drag&&Math.abs(e.clientX-drag.sx)<6)burst=1;drag=null});
+c.addEventListener("pointercancel",()=>drag=null);
+const label=()=>$("play").textContent=playing?"Pause":"Play";
+$("play").onclick=()=>{if(T>=32)T=0,playing=true;else playing=!playing;label()};
+$("open").onclick=()=>$("letter").classList.add("on");
+$("close").onclick=()=>$("letter").classList.remove("on");
+$("replay").onclick=()=>{T=0;playing=true;label()};
+$("seek").oninput=e=>{T=+e.target.value;playing=false;label()};
+</script>
+</body>
+</html>
